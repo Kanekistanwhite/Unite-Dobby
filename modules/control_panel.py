@@ -219,6 +219,16 @@ def build_unite_menu() -> InlineKeyboardMarkup:
         ],
         [
             InlineKeyboardButton(
+                "➕ Add Biweekly Date",
+                callback_data="panel:unite:biweekly:add",
+            ),
+            InlineKeyboardButton(
+                "🗑 Remove Biweekly Date",
+                callback_data="panel:unite:biweekly:remove",
+            ),
+        ],
+        [
+            InlineKeyboardButton(
                 "➕ Add Member",
                 callback_data="panel:unite:member:add",
             ),
@@ -1034,6 +1044,68 @@ async def handle_control_panel_callback(
         await query.edit_message_text(
             UNITE_PANEL_TEXT,
             reply_markup=build_unite_menu(),
+        )
+
+        return
+
+    # -----------------------------------------------------
+    # UNITE BI-WEEKLY DATE MANAGEMENT
+    # -----------------------------------------------------
+
+    if callback_data == "panel:unite:biweekly:add":
+
+        if not is_approved_leader(
+            user_id
+        ):
+            return
+
+        await query.edit_message_text(
+            "➕ ADD BI-WEEKLY DATE\n\n"
+            "Send:\n"
+            "/createbiweekly DD-MM-YYYY\n\n"
+            "Example:\n"
+            "/createbiweekly 13-01-2027\n\n"
+            "Dobby will automatically schedule the attendance "
+            "poll for 10 days before the gathering.",
+            reply_markup=InlineKeyboardMarkup(
+                [
+                    [
+                        InlineKeyboardButton(
+                            "⬅️ Back to UNITE",
+                            callback_data="panel:workspace:unite",
+                        )
+                    ]
+                ]
+            ),
+        )
+
+        return
+
+    if callback_data == "panel:unite:biweekly:remove":
+
+        if not is_approved_leader(
+            user_id
+        ):
+            return
+
+        await query.edit_message_text(
+            "🗑 REMOVE BI-WEEKLY DATE\n\n"
+            "Send:\n"
+            "/removebiweekly DD-MM-YYYY confirm\n\n"
+            "Example:\n"
+            "/removebiweekly 13-01-2027 confirm\n\n"
+            "The date will be made inactive, so it will no longer "
+            "appear in the upcoming schedule or receive an automatic poll.",
+            reply_markup=InlineKeyboardMarkup(
+                [
+                    [
+                        InlineKeyboardButton(
+                            "⬅️ Back to UNITE",
+                            callback_data="panel:workspace:unite",
+                        )
+                    ]
+                ]
+            ),
         )
 
         return
