@@ -16,6 +16,7 @@ from config.settings import (
 )
 from services.biweekly_service import (
     create_biweekly_event,
+    deactivate_biweekly_event,
     format_2027_biweekly_schedule,
     get_biweekly_event_by_date,
     get_pending_biweekly_events,
@@ -157,6 +158,62 @@ async def create_biweekly_command(
         f"Meetup date: {format_full_date(event.event_date)}\n"
         f"Poll date: {format_full_date(event.poll_date)}\n\n"
         "The poll is scheduled 10 days before the meetup."
+    )
+
+
+async def remove_biweekly_command(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE,
+) -> None:
+    """Deactivate a bi-weekly event after explicit confirmation."""
+
+    message = update.effective_message
+
+    if message is None:
+        return
+
+    if not leader_is_approved(update):
+        await message.reply_text(
+            "⛔ This command is only available to approved leaders."
+        )
+        return
+
+    if len(context.args) != 2:
+        await message.reply_text(
+            "Usage:\n"
+            "/removebiweekly DD-MM-YYYY confirm\n\n"
+            "Example:\n"
+            "/removebiweekly 13-01-2027 confirm"
+        )
+        return
+
+    event_date_text = context.args[0].strip()
+    confirmation = context.args[1].strip().lower()
+
+    if confirmation != "confirm":
+        await message.reply_text(
+            "❌ Removal was not confirmed.\n\n"
+            "Use:\n"
+            "/removebiweekly DD-MM-YYYY confirm"
+        )
+        return
+
+    try:
+        event = deactivate_biweekly_event(
+            event_date_text
+        )
+
+    except ValueError as error:
+        await message.reply_text(
+            f"❌ {error}"
+        )
+        return
+
+    await message.reply_text(
+        "✅ Bi-weekly date removed\n\n"
+        f"Meetup date: {format_full_date(event.event_date)}\n\n"
+        "The event is now inactive and will no longer appear "
+        "in upcoming Bi-weekly events or receive an automatic poll."
     )
 
 
@@ -405,6 +462,13 @@ def register_biweekly_handlers(
         CommandHandler(
             "setupbiweekly2027",
             setup_biweekly_2027_command,
+        )
+    )
+
+    application.add_handler(
+        CommandHandler(
+            "removebiweekly",
+            remove_biweekly_command,
         )
     )
 
