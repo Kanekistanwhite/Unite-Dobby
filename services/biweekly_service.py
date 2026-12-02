@@ -74,10 +74,22 @@ def create_biweekly_event(
         )
 
         if existing_event is not None:
-            raise ValueError(
-                "A bi-weekly event already exists on "
-                f"{event_date.strftime('%d-%m-%Y')}."
+
+            if existing_event.is_active:
+                raise ValueError(
+                    "A bi-weekly event already exists on "
+                    f"{event_date.strftime('%d-%m-%Y')}."
+                )
+
+            existing_event.poll_date = poll_date
+            existing_event.is_active = True
+
+            session.commit()
+            session.refresh(
+                existing_event
             )
+
+            return existing_event
 
         event = BiweeklyEvent(
             event_date=event_date,
@@ -263,6 +275,44 @@ def get_biweekly_event_by_date(
             select(BiweeklyEvent).where(
                 BiweeklyEvent.event_date == event_date
             )
+        )
+
+        return event
+
+
+def deactivate_biweekly_event(
+    event_date_text: str,
+) -> BiweeklyEvent:
+    """Deactivate one bi-weekly event by date."""
+
+    event_date = parse_event_date(
+        event_date_text
+    )
+
+    with SessionLocal() as session:
+
+        event = session.scalar(
+            select(BiweeklyEvent).where(
+                BiweeklyEvent.event_date == event_date
+            )
+        )
+
+        if event is None:
+            raise ValueError(
+                "No bi-weekly event exists on "
+                f"{event_date.strftime('%d-%m-%Y')}."
+            )
+
+        if not event.is_active:
+            raise ValueError(
+                "That bi-weekly event is already inactive."
+            )
+
+        event.is_active = False
+
+        session.commit()
+        session.refresh(
+            event
         )
 
         return event
