@@ -188,9 +188,9 @@ def seed_birthday_roster() -> tuple[int, int, int]:
                     member.birthday_month = entry["month"]
                     details_changed = True
 
-                if not member.is_active:
-                    member.is_active = True
-                    details_changed = True
+                # Preserve the current active/inactive state.
+                # A member removed through UNITE member management
+                # must not be silently reactivated by /setupbirthdays.
 
                 username = entry["username"]
 
@@ -217,6 +217,14 @@ def seed_birthday_roster() -> tuple[int, int, int]:
             planner = members_by_name[
                 entry["planner"].casefold()
             ]
+
+            # Do not restore planner assignments for inactive
+            # members, and do not assign an inactive planner.
+            if (
+                not member.is_active
+                or not planner.is_active
+            ):
+                continue
 
             if member.birthday_planner_id != planner.id:
                 member.birthday_planner_id = planner.id

@@ -37,9 +37,24 @@ def add_member(
         )
 
         if existing_member:
-            raise ValueError(
-                f"{cleaned_name} already exists in the database."
+
+            if existing_member.is_active:
+                raise ValueError(
+                    f"{cleaned_name} already exists in the database."
+                )
+
+            existing_member.display_name = cleaned_name
+            existing_member.birthday_day = birthday_day
+            existing_member.birthday_month = birthday_month
+            existing_member.is_leader = is_leader
+            existing_member.is_active = True
+
+            session.commit()
+            session.refresh(
+                existing_member
             )
+
+            return existing_member
 
         member = Member(
             display_name=cleaned_name,
