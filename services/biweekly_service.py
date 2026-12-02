@@ -6,6 +6,34 @@ from database.database import SessionLocal
 from models.biweekly_event import BiweeklyEvent
 
 
+BIWEEKLY_2027_DATES = [
+    date(2027, 1, 13),
+    date(2027, 1, 27),
+    date(2027, 2, 10),
+    date(2027, 2, 24),
+    date(2027, 3, 10),
+    date(2027, 3, 31),
+    date(2027, 4, 14),
+    date(2027, 4, 28),
+    date(2027, 5, 12),
+    date(2027, 5, 26),
+    date(2027, 6, 9),
+    date(2027, 6, 30),
+    date(2027, 7, 14),
+    date(2027, 7, 28),
+    date(2027, 8, 11),
+    date(2027, 8, 25),
+    date(2027, 9, 8),
+    date(2027, 9, 29),
+    date(2027, 10, 13),
+    date(2027, 10, 27),
+    date(2027, 11, 10),
+    date(2027, 11, 24),
+    date(2027, 12, 8),
+    date(2027, 12, 29),
+]
+
+
 def parse_event_date(
     event_date_text: str,
 ) -> date:
@@ -63,6 +91,142 @@ def create_biweekly_event(
         session.refresh(event)
 
         return event
+
+
+def sync_2027_biweekly_schedule() -> tuple[int, int, int]:
+    """
+    Sync Dobby to the confirmed 2027 UNITE Biweekly schedule.
+
+    The official 2027 dates are the 2nd and last Wednesday
+    of each month, using the exact confirmed date list above.
+
+    Returns:
+        created_count,
+        reactivated_or_updated_count,
+        deactivated_count
+    """
+
+    target_dates = set(
+        BIWEEKLY_2027_DATES
+    )
+
+    created_count = 0
+    updated_count = 0
+    deactivated_count = 0
+
+    with SessionLocal() as session:
+
+        existing_2027 = session.scalars(
+            select(BiweeklyEvent).where(
+                BiweeklyEvent.event_date >= date(2027, 1, 1),
+                BiweeklyEvent.event_date <= date(2027, 12, 31),
+            )
+        ).all()
+
+        events_by_date = {
+            event.event_date: event
+            for event in existing_2027
+        }
+
+        # Add or reactivate every confirmed 2027 date.
+        for event_date in BIWEEKLY_2027_DATES:
+
+            poll_date = event_date - timedelta(
+                days=10
+            )
+
+            existing = events_by_date.get(
+                event_date
+            )
+
+            if existing is None:
+
+                session.add(
+                    BiweeklyEvent(
+                        event_date=event_date,
+                        poll_date=poll_date,
+                        poll_sent=False,
+                        is_active=True,
+                    )
+                )
+
+                created_count += 1
+
+            else:
+
+                changed = False
+
+                if existing.poll_date != poll_date:
+                    existing.poll_date = poll_date
+                    changed = True
+
+                if not existing.is_active:
+                    existing.is_active = True
+                    changed = True
+
+                if changed:
+                    updated_count += 1
+
+        # Deactivate any other 2027 biweekly dates.
+        for event in existing_2027:
+
+            if (
+                event.event_date not in target_dates
+                and event.is_active
+            ):
+                event.is_active = False
+                deactivated_count += 1
+
+        session.commit()
+
+    return (
+        created_count,
+        updated_count,
+        deactivated_count,
+    )
+
+
+def format_2027_biweekly_schedule() -> str:
+    """Return the confirmed 2027 biweekly schedule."""
+
+    lines = [
+        "🏠 UNITE BI-WEEKLY — 2027",
+        "",
+        "Official schedule:",
+        "",
+    ]
+
+    current_month = None
+
+    for event_date in BIWEEKLY_2027_DATES:
+
+        if event_date.month != current_month:
+
+            current_month = event_date.month
+
+            lines.extend(
+                [
+                    "",
+                    event_date.strftime("%B").upper(),
+                ]
+            )
+
+        lines.append(
+            f"• {event_date.strftime('%d %b %Y')} "
+            f"({event_date.strftime('%A')})"
+        )
+
+    lines.extend(
+        [
+            "",
+            f"Total gatherings: {len(BIWEEKLY_2027_DATES)}",
+            "Polls are scheduled 10 days before each gathering.",
+        ]
+    )
+
+    return "\n".join(
+        lines
+    )
 
 
 def get_upcoming_biweekly_events() -> list[BiweeklyEvent]:
