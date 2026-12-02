@@ -219,6 +219,22 @@ def build_unite_menu() -> InlineKeyboardMarkup:
         ],
         [
             InlineKeyboardButton(
+                "➕ Add Member",
+                callback_data="panel:unite:member:add",
+            ),
+            InlineKeyboardButton(
+                "🗑 Remove Member",
+                callback_data="panel:unite:member:remove",
+            ),
+        ],
+        [
+            InlineKeyboardButton(
+                "🎁 Set Birthday Planner",
+                callback_data="panel:unite:member:planner",
+            ),
+        ],
+        [
+            InlineKeyboardButton(
                 "💬 Chat ID",
                 callback_data="panel:show:chatid",
             ),
@@ -1018,6 +1034,99 @@ async def handle_control_panel_callback(
         await query.edit_message_text(
             UNITE_PANEL_TEXT,
             reply_markup=build_unite_menu(),
+        )
+
+        return
+
+    # -----------------------------------------------------
+    # UNITE MEMBER MANAGEMENT
+    # -----------------------------------------------------
+
+    if callback_data == "panel:unite:member:add":
+
+        if not is_approved_leader(
+            user_id
+        ):
+            return
+
+        await query.edit_message_text(
+            "➕ ADD UNITE MEMBER\n\n"
+            "Send:\n"
+            "/addmember NAME | DD-MM\n\n"
+            "For a leader:\n"
+            "/addmember NAME | DD-MM | leader\n\n"
+            "Example:\n"
+            "/addmember John Tan | 14-03\n\n"
+            "If the person was previously removed, "
+            "Dobby will reactivate their existing record.",
+            reply_markup=InlineKeyboardMarkup(
+                [
+                    [
+                        InlineKeyboardButton(
+                            "⬅️ Back to UNITE",
+                            callback_data="panel:workspace:unite",
+                        )
+                    ]
+                ]
+            ),
+        )
+
+        return
+
+    if callback_data == "panel:unite:member:remove":
+
+        if not is_approved_leader(
+            user_id
+        ):
+            return
+
+        await query.edit_message_text(
+            "🗑 REMOVE UNITE MEMBER\n\n"
+            "Send:\n"
+            "/removemember NAME confirm\n\n"
+            "Example:\n"
+            "/removemember John Tan confirm\n\n"
+            "The member is deactivated rather than permanently "
+            "deleted, so historical data is retained.\n\n"
+            "If they are currently someone else's birthday planner, "
+            "Dobby will ask you to reassign those members first.",
+            reply_markup=InlineKeyboardMarkup(
+                [
+                    [
+                        InlineKeyboardButton(
+                            "⬅️ Back to UNITE",
+                            callback_data="panel:workspace:unite",
+                        )
+                    ]
+                ]
+            ),
+        )
+
+        return
+
+    if callback_data == "panel:unite:member:planner":
+
+        if not is_approved_leader(
+            user_id
+        ):
+            return
+
+        await query.edit_message_text(
+            "🎁 SET BIRTHDAY PLANNER\n\n"
+            "Send:\n"
+            "/setplanner MEMBER NAME | PLANNER NAME\n\n"
+            "Example:\n"
+            "/setplanner John Tan | Gordon",
+            reply_markup=InlineKeyboardMarkup(
+                [
+                    [
+                        InlineKeyboardButton(
+                            "⬅️ Back to UNITE",
+                            callback_data="panel:workspace:unite",
+                        )
+                    ]
+                ]
+            ),
         )
 
         return
