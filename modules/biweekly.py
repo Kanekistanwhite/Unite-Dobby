@@ -16,10 +16,12 @@ from config.settings import (
 )
 from services.biweekly_service import (
     create_biweekly_event,
+    format_2027_biweekly_schedule,
     get_biweekly_event_by_date,
     get_pending_biweekly_events,
     get_upcoming_biweekly_events,
     mark_biweekly_poll_sent,
+    sync_2027_biweekly_schedule,
 )
 from services.date_service import (
     format_full_date,
@@ -155,6 +157,36 @@ async def create_biweekly_command(
         f"Meetup date: {format_full_date(event.event_date)}\n"
         f"Poll date: {format_full_date(event.poll_date)}\n\n"
         "The poll is scheduled 10 days before the meetup."
+    )
+
+
+async def setup_biweekly_2027_command(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE,
+) -> None:
+    """Sync Dobby to the confirmed 2027 UNITE Biweekly dates."""
+
+    message = update.effective_message
+
+    if message is None:
+        return
+
+    if not leader_is_approved(update):
+        await message.reply_text(
+            "⛔ This command is only available to approved leaders."
+        )
+        return
+
+    created, updated, deactivated = (
+        sync_2027_biweekly_schedule()
+    )
+
+    await message.reply_text(
+        "✅ 2027 UNITE BI-WEEKLY SCHEDULE SYNCED\n\n"
+        f"Created: {created}\n"
+        f"Reactivated / corrected: {updated}\n"
+        f"Old 2027 dates deactivated: {deactivated}\n\n"
+        + format_2027_biweekly_schedule()
     )
 
 
@@ -366,6 +398,13 @@ def register_biweekly_handlers(
         CommandHandler(
             "createbiweekly",
             create_biweekly_command,
+        )
+    )
+
+    application.add_handler(
+        CommandHandler(
+            "setupbiweekly2027",
+            setup_biweekly_2027_command,
         )
     )
 
