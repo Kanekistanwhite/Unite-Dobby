@@ -18,9 +18,8 @@ from config.settings import (
 )
 from services.birthday_planning_service import (
     BirthdayPlanningMember,
-    get_birthday_planning_member_by_name,
+    get_next_planned_birthday,
     get_birthday_planning_reminders_for_date,
-    get_next_birthday_date,
 )
 from services.birthday_service import (
     get_birthday_member_by_name,
@@ -176,6 +175,7 @@ async def send_daily_birthday_greetings(
     birthdays = get_birthdays_for_date(
         day=today.day,
         month=today.month,
+        year=today.year,
     )
 
     if not birthdays:
@@ -478,26 +478,16 @@ async def run_birthday_planning_command(
         context.args[:-1]
     ).strip()
 
-    member = get_birthday_planning_member_by_name(
-        member_name
-    )
-
-    if member is None:
+    today = datetime.now(SINGAPORE_TIMEZONE).date()
+    planned = get_next_planned_birthday(member_name, today)
+    if planned is None:
         await message.reply_text(
             f"❌ Member '{member_name}' or their planner "
             "was not found."
         )
         return
 
-    today = datetime.now(
-        SINGAPORE_TIMEZONE
-    ).date()
-
-    birthday_date = get_next_birthday_date(
-        birthday_day=member.birthday_day,
-        birthday_month=member.birthday_month,
-        reference_date=today,
-    )
+    member, birthday_date = planned
 
     await message.reply_text(
         "🔍 Sending the birthday-planning reminder "

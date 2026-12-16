@@ -2,6 +2,7 @@ from sqlalchemy import func, select
 
 from database.database import SessionLocal
 from models.member import Member
+from services.unite_birthday_roster import annual_birthdays, singapore_today
 
 
 BIRTHDAY_ROSTER = [
@@ -242,8 +243,16 @@ def seed_birthday_roster() -> tuple[int, int, int]:
 def get_birthdays_for_date(
     day: int,
     month: int,
+    year: int | None = None,
 ) -> list[tuple[str, str | None]]:
     """Return active members whose birthday matches the date."""
+
+    roster = annual_birthdays(year or singapore_today().year)
+    if roster is not None:
+        return [
+            (row.member.display_name, row.member.telegram_username)
+            for row in roster if (row.day, row.month) == (day, month)
+        ]
 
     with SessionLocal() as session:
         rows = session.execute(
@@ -273,6 +282,13 @@ def get_birthday_member_by_name(
     cleaned_name = display_name.strip()
 
     if not cleaned_name:
+        return None
+
+    roster = annual_birthdays(singapore_today().year)
+    if roster is not None:
+        for row in roster:
+            if row.member.display_name.casefold() == cleaned_name.casefold():
+                return row.member.display_name, row.member.telegram_username
         return None
 
     with SessionLocal() as session:

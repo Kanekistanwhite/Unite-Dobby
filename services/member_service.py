@@ -5,6 +5,8 @@ from sqlalchemy.orm import aliased
 
 from database.database import SessionLocal
 from models.member import Member
+from models.unite_birthday import UniteBirthday
+from services.unite_birthday_roster import ROSTER_YEAR, singapore_today
 
 
 def add_member(
@@ -160,6 +162,11 @@ def set_birthday_planner(
             )
 
         member.birthday_planner_id = planner.id
+        # An explicit /setplanner change should also reach upcoming annual reminders.
+        if singapore_today().year <= ROSTER_YEAR:
+            row = session.get(UniteBirthday, (ROSTER_YEAR, member.id))
+            if row is not None:
+                row.planner_id = planner.id
 
         session.commit()
         session.refresh(member)
@@ -203,11 +210,16 @@ def deactivate_member(
                 f"{member.display_name} is already inactive."
             )
 
+        annual_assignments = select(UniteBirthday.member_id).where(
+            UniteBirthday.year >= singapore_today().year,
+            UniteBirthday.planner_id == member.id,
+        )
         assigned_members = session.scalars(
             select(Member)
             .where(
                 Member.is_active.is_(True),
-                Member.birthday_planner_id == member.id,
+                (Member.birthday_planner_id == member.id)
+                | Member.id.in_(annual_assignments),
             )
             .order_by(Member.display_name)
         ).all()

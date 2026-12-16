@@ -81,6 +81,7 @@ def init_database() -> None:
 
     import models.events_item  # noqa: F401
     import models.member  # noqa: F401
+    import models.unite_birthday  # noqa: F401
 
     Base.metadata.create_all(
         bind=engine,

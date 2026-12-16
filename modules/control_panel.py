@@ -31,7 +31,7 @@ from modules.events import (
     events_schedule_command,
     is_events_leader,
 )
-from modules.members import list_members_command
+from modules.members import birthdays_2027_command, list_members_command
 from modules.sunday import run_sunday_check_command
 
 from services.care_encouragement_service import (
@@ -235,6 +235,12 @@ def build_unite_menu() -> InlineKeyboardMarkup:
             InlineKeyboardButton(
                 "🗑 Remove Member",
                 callback_data="panel:unite:member:remove",
+            ),
+        ],
+        [
+            InlineKeyboardButton(
+                "🎂 2027 Birthdays",
+                callback_data="panel:show:birthdays2027",
             ),
         ],
         [
@@ -895,6 +901,7 @@ async def run_unite_display_action(
     handlers = {
         "biweekly": list_biweekly_command,
         "members": list_members_command,
+        "birthdays2027": birthdays_2027_command,
         "chatid": chat_id,
         "topicid": topic_id,
         "myid": my_id,
@@ -1188,7 +1195,8 @@ async def handle_control_panel_callback(
             "Send:\n"
             "/setplanner MEMBER NAME | PLANNER NAME\n\n"
             "Example:\n"
-            "/setplanner John Tan | Gordon",
+            "/setplanner John Tan | Gordon\n\n"
+            "This also updates the 2027 roster if the member is listed.",
             reply_markup=InlineKeyboardMarkup(
                 [
                     [
