@@ -1,9 +1,18 @@
 from datetime import date, datetime, timezone
 
-from sqlalchemy import Boolean, Date, DateTime, Integer
+from sqlalchemy import Boolean, Date, DateTime, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from database.database import Base
+
+
+class BiweeklyPlanner(Base):
+    """A date-specific assignment, independent of the UNITE birthday roster."""
+
+    __tablename__ = "biweekly_planners"
+
+    event_date: Mapped[date] = mapped_column(Date, primary_key=True)
+    name: Mapped[str] = mapped_column(String(80))
 
 
 class BiweeklyEvent(Base):

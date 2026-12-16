@@ -3,7 +3,7 @@ from datetime import date, datetime, timedelta
 from sqlalchemy import select
 
 from database.database import SessionLocal
-from models.biweekly_event import BiweeklyEvent
+from models.biweekly_event import BiweeklyEvent, BiweeklyPlanner
 
 
 BIWEEKLY_2027_DATES = [
@@ -51,6 +51,41 @@ def parse_event_date(
         raise ValueError(
             "Please enter the date in DD-MM-YYYY format."
         ) from error
+
+
+def get_biweekly_planners() -> dict[date, str]:
+    with SessionLocal() as session:
+        rows = session.execute(select(BiweeklyPlanner.event_date, BiweeklyPlanner.name))
+        return dict(rows.all())
+
+
+def save_2027_biweekly_planners(lines: list[str]) -> None:
+    """Validate the full roster before applying it, preserving cancellations and sent polls."""
+    names = {}
+    for line in lines:
+        parts = line.strip().split(maxsplit=1)
+        if len(parts) != 2 or len(parts[1]) > 80:
+            raise ValueError("Use DD-MM followed by the planner's name on each line.")
+        try:
+            day = datetime.strptime(f"{parts[0]}-2027", "%d-%m-%Y").date()
+        except ValueError as error:
+            raise ValueError("Use DD-MM followed by the planner's name on each line.") from error
+        if day not in BIWEEKLY_2027_DATES:
+            raise ValueError(f"{parts[0]} is outside the 2027 bi-weekly schedule.")
+        if day in names:
+            raise ValueError(f"Duplicate date: {parts[0]}.")
+        names[day] = parts[1]
+    if len(names) != len(BIWEEKLY_2027_DATES):
+        raise ValueError("Send all 24 dates and names together in one message.")
+
+    with SessionLocal.begin() as session:
+        existing_dates = set(session.scalars(
+            select(BiweeklyEvent.event_date).where(BiweeklyEvent.event_date.in_(names.keys()))
+        ))
+        for day, name in names.items():
+            if day not in existing_dates:
+                session.add(BiweeklyEvent(event_date=day, poll_date=day - timedelta(days=10)))
+            session.merge(BiweeklyPlanner(event_date=day, name=name))
 
 
 def create_biweekly_event(
@@ -201,6 +236,7 @@ def sync_2027_biweekly_schedule() -> tuple[int, int, int]:
 def format_2027_biweekly_schedule() -> str:
     """Return the confirmed 2027 biweekly schedule."""
 
+    planners = get_biweekly_planners()
     lines = [
         "🏠 UNITE BI-WEEKLY — 2027",
         "",
@@ -223,9 +259,11 @@ def format_2027_biweekly_schedule() -> str:
                 ]
             )
 
+        planner = planners.get(event_date)
         lines.append(
             f"• {event_date.strftime('%d %b %Y')} "
             f"({event_date.strftime('%A')})"
+            + (f" — {planner}" if planner else "")
         )
 
     lines.extend(

@@ -19,9 +19,11 @@ from services.biweekly_service import (
     deactivate_biweekly_event,
     format_2027_biweekly_schedule,
     get_biweekly_event_by_date,
+    get_biweekly_planners,
     get_pending_biweekly_events,
     get_upcoming_biweekly_events,
     mark_biweekly_poll_sent,
+    save_2027_biweekly_planners,
     sync_2027_biweekly_schedule,
 )
 from services.date_service import (
@@ -77,6 +79,7 @@ async def post_biweekly_poll(
     short_date = format_short_date(
         event.event_date
     )
+    planner = get_biweekly_planners().get(event.event_date)
 
     await bot.send_message(
         chat_id=chat_id,
@@ -98,6 +101,7 @@ async def post_biweekly_poll(
             "Which part of the gathering can you attend?\n"
             f"{short_date}"
         ),
+        description=f"👤 Planner: {planner}" if planner else None,
         options=BIWEEKLY_POLL_OPTIONS,
         is_anonymous=False,
         allows_multiple_answers=True,
@@ -247,6 +251,41 @@ async def setup_biweekly_2027_command(
     )
 
 
+async def biweekly_planners_2027_command(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE,
+) -> None:
+    """Only accept the planner roster in an approved leader's private chat."""
+    message = update.effective_message
+    if message is None:
+        return
+    if not leader_is_approved(update):
+        await message.reply_text("⛔ This command is only available to approved leaders.")
+        return
+    if update.effective_chat is None or update.effective_chat.type != "private":
+        await message.reply_text("Send this command in a private chat with Dobby.")
+        return
+
+    lines = [line for line in (message.text or "").splitlines()[1:] if line.strip()]
+    if not lines:
+        await message.reply_text(
+            "Send /biweeklyplanners2027 on the first line, followed by all 24 dates "
+            "and names in the same message. Use DD-MM Name on each line.\n\n"
+            + format_2027_biweekly_schedule()
+        )
+        return
+    try:
+        save_2027_biweekly_planners(lines)
+    except ValueError as error:
+        await message.reply_text(f"❌ {error}\nNo changes saved.")
+        return
+    await message.reply_text(
+        "✅ Saved all 24 planners. Removed dates stay inactive. "
+        "Use /listbiweekly to check the upcoming polls.\n\n"
+        + format_2027_biweekly_schedule()
+    )
+
+
 async def list_biweekly_command(
     update: Update,
     context: ContextTypes.DEFAULT_TYPE,
@@ -273,6 +312,7 @@ async def list_biweekly_command(
         return
 
     event_sections: list[str] = []
+    planners = get_biweekly_planners()
 
     for index, event in enumerate(
         events,
@@ -284,16 +324,24 @@ async def list_biweekly_command(
             else "⏳ Pending"
         )
 
+        planner = planners.get(event.event_date)
+        planner_line = f"   👤 Planner: {planner}\n" if planner else ""
         event_sections.append(
             f"{index}. {format_full_date(event.event_date)}\n"
+            f"{planner_line}"
             f"   Poll date: {format_full_date(event.poll_date)}\n"
             f"   Poll status: {poll_status}"
         )
 
-    await message.reply_text(
-        "🏠 Upcoming UNITE Bi-weekly Events\n\n"
-        + "\n\n".join(event_sections)
-    )
+    # Keep full entries together when names and extra dates make the list long.
+    header = "🏠 Upcoming UNITE Bi-weekly Events"
+    page = header
+    for section in event_sections:
+        if len(page) + len(section) + 2 > 4000:
+            await message.reply_text(page)
+            page = header
+        page += "\n\n" + section
+    await message.reply_text(page)
 
 
 async def send_biweekly_command(
@@ -450,6 +498,10 @@ def register_biweekly_handlers(
     application: Application,
 ) -> None:
     """Register bi-weekly commands and the optional scheduler."""
+
+    application.add_handler(
+        CommandHandler("biweeklyplanners2027", biweekly_planners_2027_command)
+    )
 
     application.add_handler(
         CommandHandler(
