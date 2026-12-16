@@ -16,6 +16,12 @@ from services.member_service import (
     set_birthday_planner,
 )
 from services.permissions import is_approved_leader
+from services.unite_birthday_roster import (
+    ROSTER_YEAR,
+    annual_birthdays,
+    save_2027_roster,
+    singapore_today,
+)
 
 
 logger = logging.getLogger(__name__)
@@ -277,42 +283,27 @@ async def list_members_command(
         )
         return
 
-    # Sort members from January to December.
-    # Within each month, members are sorted by birthday day.
-    # Members without a birthday appear at the bottom.
-    members.sort(
-        key=lambda item: (
-            item[0].birthday_month
-            if item[0].birthday_month is not None
-            else 13,
-            item[0].birthday_day
-            if item[0].birthday_day is not None
-            else 32,
-            item[0].display_name.lower(),
-        )
-    )
+    # Keep the whole group visible, even when only a subset has a birthday this year.
+    year = singapore_today().year
+    roster = annual_birthdays(year)
+    by_id = {row.member_id: row for row in roster or []}
+    details = []
+    for member, planner_name in members:
+        day, month = member.birthday_day, member.birthday_month
+        if roster is not None:
+            row = by_id.get(member.id)
+            day = row.day if row else None
+            month = row.month if row else None
+            planner_name = row.planner.display_name if row else None
+        details.append((member, day, month, planner_name))
 
+    details.sort(key=lambda item: (item[2] or 13, item[1] or 32, item[0].display_name.lower()))
     member_sections: list[str] = []
-
-    for number, (member, planner_name) in enumerate(
-        members,
-        start=1,
-    ):
-        if (
-            member.birthday_day is not None
-            and member.birthday_month is not None
-            and 1 <= member.birthday_month <= 12
-        ):
-            birthday_month_name = month_abbr[
-                member.birthday_month
-            ].upper()
-
-            birthday = (
-                f"{member.birthday_day} "
-                f"{birthday_month_name}"
-            )
+    for number, (member, day, month, planner_name) in enumerate(details, start=1):
+        if day and month and 1 <= month <= 12:
+            birthday = f"{day} {month_abbr[month].upper()}"
         else:
-            birthday = "Not set"
+            birthday = f"Outside {year} roster" if roster is not None else "Not set"
 
         leader_label = (
             " 👑"
@@ -329,8 +320,55 @@ async def list_members_command(
         )
 
     await message.reply_text(
-        "👥 UNITE MEMBERS — BIRTHDAY ORDER\n\n"
+        f"👥 UNITE MEMBERS — {year} BIRTHDAY ORDER\n\n"
         + "\n\n".join(member_sections)
+    )
+
+
+async def birthdays_2027_command(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE,
+) -> None:
+    """View the saved roster, or privately import all rows in a single message."""
+    if not await check_leader_permission(update):
+        return
+    message = update.effective_message
+    if update.effective_chat is None or update.effective_chat.type != "private":
+        await message.reply_text("Open a private chat with Dobby to manage UNITE birthdays.")
+        return
+
+    saved = False
+    if update.callback_query is None and message.text:
+        command, *lines = message.text.splitlines()
+        lines = [line.strip() for line in lines if line.strip()]
+        if command.split("@")[0].strip().lower() == "/setupbirthdays2027" and lines:
+            try:
+                save_2027_roster(lines)
+            except ValueError as error:
+                await message.reply_text(f"❌ {error}\nNo changes saved.")
+                return
+            except Exception:
+                logger.exception("Could not save UNITE's annual birthday roster.")
+                await message.reply_text("❌ Could not save the 2027 roster. Check /birthdays2027.")
+                return
+            saved = True
+
+    rows = annual_birthdays(ROSTER_YEAR)
+    if rows is None:
+        await message.reply_text(
+            "No 2027 roster saved. Send /setupbirthdays2027 on the first line, "
+            "then all 17 birthdays in the same message, one per line.\n\n"
+            "Name | DD-MM | Planner's full roster name"
+        )
+        return
+    title = "✅ Saved" if saved else "🎂 UNITE"
+    lines = [
+        f"{row.day} {month_abbr[row.month]} · {row.member.display_name} → {row.planner.display_name}"
+        for row in rows
+    ]
+    await message.reply_text(
+        f"{title} · 2027 birthdays ({len(rows)})\nDate · Member → Planner\n\n"
+        + "\n".join(lines)
     )
 
 
@@ -378,6 +416,10 @@ def register_member_handlers(
     application: Application,
 ) -> None:
     """Register member-management commands."""
+
+    application.add_handler(
+        CommandHandler(["setupbirthdays2027", "birthdays2027"], birthdays_2027_command)
+    )
 
     application.add_handler(
         CommandHandler(
